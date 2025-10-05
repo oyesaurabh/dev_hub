@@ -21,7 +21,7 @@ import { Loader2, X } from "lucide-react";
 import config from "@/config/config";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useParams } from "next/navigation";
-import Header from "../postComponents/Header";
+import Header from "../component/Header";
 import NoPost from "@/components/not-available/NoPost";
 import CreateComment from "@/components/page-components/CreateComment";
 import GetComments from "@/components/page-components/GetComments";

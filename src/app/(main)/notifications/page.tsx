@@ -1,5 +1,5 @@
-import Header from "./notificationComponent/Header";
-import GetNotification from "./notificationComponent/GetNotification";
+import Header from "./component/Header";
+import GetNotification from "./component/GetNotification";
 import PageHead from "@/components/page-components/Pagehead";
 
 const page = () => {

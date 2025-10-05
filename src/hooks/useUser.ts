@@ -106,3 +106,12 @@ export const useGetFollowsYou = (userId: string) => {
     enabled: !!userId,
   });
 };
+
+export const useUsersList = () => {
+  return useQuery<SuggestedUsersResponse, AxiosError>({
+    queryKey: ["suggested-users"],
+    queryFn: () => axiosService.getSuggestedUsers(),
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+  });
+};

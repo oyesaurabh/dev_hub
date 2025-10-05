@@ -1,5 +1,5 @@
-import Header from "./bookmarkComponent/Header";
-import GetBookmarks from "./bookmarkComponent/GetBookmarks";
+import Header from "./component/Header";
+import GetBookmarks from "./component/GetBookmarks";
 import PageHead from "@/components/page-components/Pagehead";
 
 const page = () => {

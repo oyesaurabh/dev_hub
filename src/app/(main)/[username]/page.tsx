@@ -1,5 +1,5 @@
 "use client";
-import Header from "./profileComponent/Header";
+import Header from "./component/Header";
 import Image from "next/image";
 import { Calendar, Link, Loader2, MapPin, X } from "lucide-react";
 import {
@@ -10,12 +10,12 @@ import {
 } from "@/hooks/useUser";
 import { useParams } from "next/navigation";
 import { useGetMe } from "@/hooks/useAuth";
-import GetUserPost from "./profileComponent/GetUserPost";
-import GetLikedPost from "./profileComponent/GetLikedPost";
+import GetUserPost from "./component/GetUserPost";
+import GetLikedPost from "./component/GetLikedPost";
 import { useState } from "react";
 import ProfileSkeleton from "@/components/skeletons/ProfileSkeleton";
 import NoUser from "@/components/not-available/NoUser";
-import GetUsersList from "./profileComponent/GetUsersList";
+import GetUsersList from "./component/GetUsersList";
 import FollowsYou from "@/components/page-components/FollowsYou";
 import PageHead from "@/components/page-components/Pagehead";
 import { Button } from "@/components/ui/button";

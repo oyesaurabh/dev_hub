@@ -1,6 +1,6 @@
 import React from "react";
-import Header from "./feedbackComponent/Header";
-import GetFeedbacks from "./feedbackComponent/GetFeedbacks";
+import Header from "./component/Header";
+import GetFeedbacks from "./component/GetFeedbacks";
 import PageHead from "@/components/page-components/Pagehead";
 
 const page = () => {
