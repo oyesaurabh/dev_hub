@@ -16,6 +16,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://notsaurabh-devhub.vercel.app"),
   description: "Devhub - The Developer's Social Terminal.",
   icons: {
     icon: {
