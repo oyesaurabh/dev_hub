@@ -1,19 +1,35 @@
 "use client";
-import { motion } from "framer-motion";
+import React, { useState } from "react";
+import ChatList from "@/components/page-components/ChatList";
+const chats = [
+  {
+    chatId: null,
+    participant: {
+      _id: "686d61c5f9e8b79f86cc3959",
+      username: "admin",
+      profileImg:
+        "https://res.cloudinary.com/dzki76oln/image/upload/v1752871621/devhub/profile-images/e1u3mnkd5gx1mdrcqmda.avif",
+    },
+    lastMessage: "Please start the conversation!",
+    lastMessageTime: null,
+  },
+  // add more chat items here
+];
 
-export default function Chat() {
+const ChatSidebar = () => {
+  const [selectedChat, setSelectedChat] = useState<string | null>(null);
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5 }}
-      className="flex flex-col items-center justify-center h-[70vh] text-zinc-300"
-    >
-      <h3 className="text-xl font-medium mb-3 text-white">Under Development</h3>
-      <p className="text-sm text-zinc-400 max-w-[250px] text-center">
-        This Chat feature is currently under development. Please check back
-        later for updates.
-      </p>
-    </motion.div>
+    <div className="">
+      <ChatList
+        chats={chats}
+        onSelectChat={(chatId, participant) => {
+          setSelectedChat(chatId);
+          console.log("Selected chat with:", participant.username);
+        }}
+      />
+    </div>
   );
-}
+};
+
+export default ChatSidebar;
