@@ -117,7 +117,10 @@ class AxiosService {
   }
 
   //post
-  getPosts(feedType: string): Promise<GetPostsResponse> {
+  getPosts(
+    feedType: string,
+    cursor: string | null = null
+  ): Promise<GetPostsResponse> {
     const endpoint =
       {
         All: "/post/all-posts",
@@ -125,7 +128,14 @@ class AxiosService {
         Trending: "/post/trending-posts",
       }[feedType] || "/post/all-posts";
 
-    return handleApiCall(() => this.api.get(endpoint));
+    return handleApiCall(() =>
+      this.api.get(endpoint, {
+        params: {
+          cursor: cursor ?? undefined,
+          limit: 10,
+        },
+      })
+    );
   }
   createPost(payload: CreatePostData): Promise<CreatePostResponse> {
     return handleApiCall(() => this.api.post("/post/create-post", payload));

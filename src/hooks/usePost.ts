@@ -1,5 +1,10 @@
 import { AxiosError } from "axios";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useFeedTypeStore } from "@/store";
 import { axiosService } from "@/services";
@@ -22,6 +27,7 @@ import {
   GetParentThreadResponse,
   GetRepliesResponse,
   GetBookmarkedPostsResponse,
+  GetPostsResponse,
 } from "../types/Post";
 
 /**
@@ -31,9 +37,12 @@ import {
  */
 export const useGetPosts = () => {
   const { feedType } = useFeedTypeStore();
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ["posts", feedType],
-    queryFn: () => axiosService.getPosts(feedType),
+    queryFn: ({ pageParam }) => axiosService.getPosts(feedType, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage: GetPostsResponse) =>
+      lastPage.pagination.nextCursor ?? undefined,
   });
 };
 

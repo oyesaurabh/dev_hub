@@ -33,6 +33,10 @@ export interface CreatePostResponse {
 export type GetPostsResponse = {
   message: string;
   posts: Post[];
+  pagination: {
+    hasMore: boolean;
+    nextCursor: string | null;
+  };
   status: boolean;
 };
 
