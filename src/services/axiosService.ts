@@ -42,6 +42,11 @@ import {
   FeedbackInput,
   GetFeedbacksResponse,
 } from "@/types/Feedback";
+import {
+  GetChatsResponse,
+  GetMessagesResponse,
+  SendMessageResponse,
+} from "@/types/Chat";
 
 const api: AxiosInstance = axios.create({
   baseURL: config.backendUrl,
@@ -188,6 +193,24 @@ class AxiosService {
   }
   getFeedbacks(): Promise<GetFeedbacksResponse> {
     return handleApiCall(() => this.api.get("/feedback/all-feedbacks"));
+  }
+
+  //chat
+  getChats(): Promise<GetChatsResponse> {
+    return handleApiCall(() => this.api.get("/chat"));
+  }
+  getMessages(participantId: string): Promise<GetMessagesResponse> {
+    return handleApiCall(() =>
+      this.api.get(`/chat/${participantId}/messages`)
+    );
+  }
+  sendMessage(
+    participantId: string,
+    content: string
+  ): Promise<SendMessageResponse> {
+    return handleApiCall(() =>
+      this.api.post(`/chat/${participantId}/messages`, { content })
+    );
   }
 
   //users
