@@ -31,6 +31,14 @@ export interface SuggestedUsersResponse {
   message: string;
   users: User[];
 }
+export type SearchUser = Pick<
+  User,
+  "_id" | "fullName" | "username" | "profileImg" | "bio" | "isVerified"
+>;
+export interface SearchUsersResponse {
+  message: string;
+  users: SearchUser[];
+}
 export interface FollowUnfollowUserResponse {
   message: string;
 }

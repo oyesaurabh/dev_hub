@@ -27,6 +27,7 @@ import {
   GetFollowsYouResponse,
   GetMeResponse,
   SuggestedUsersResponse,
+  SearchUsersResponse,
   UpdateUserProfileData,
   User,
 } from "@/types/User";
@@ -192,6 +193,14 @@ class AxiosService {
   //users
   getSuggestedUsers(): Promise<SuggestedUsersResponse> {
     return handleApiCall(() => this.api.get("/user/suggested"));
+  }
+  searchUsers(
+    query: string,
+    signal?: AbortSignal
+  ): Promise<SearchUsersResponse> {
+    return handleApiCall(() =>
+      this.api.get("/user/search", { params: { query }, signal })
+    );
   }
   followUnfollowUser(userId: string): Promise<{ message: string }> {
     return handleApiCall(() =>

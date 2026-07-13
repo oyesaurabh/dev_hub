@@ -7,6 +7,7 @@ import {
   GetFollowsYouResponse,
   IsFollowingResponse,
   SuggestedUsersResponse,
+  SearchUsersResponse,
   UpdateUserProfileData,
   UpdateUserProfileResponse,
   UserProfileResponse,
@@ -19,6 +20,16 @@ export const useGetSuggestedUsers = () => {
     queryKey: ["suggested-users"],
     queryFn: () => axiosService.getSuggestedUsers(),
     refetchOnMount: false,
+    refetchOnWindowFocus: false,
+  });
+};
+
+export const useSearchUsers = (query: string) => {
+  return useQuery<SearchUsersResponse, AxiosError>({
+    queryKey: ["user-search", query],
+    queryFn: ({ signal }) => axiosService.searchUsers(query, signal),
+    enabled: query.length >= 3,
+    staleTime: 30_000,
     refetchOnWindowFocus: false,
   });
 };
