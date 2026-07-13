@@ -33,6 +33,7 @@ import { SlOptions } from "react-icons/sl";
 import { useGetUnreadNotificationsCount } from "@/hooks/useNotification";
 import { Loader2 } from "lucide-react";
 import { Mainicon } from "@/components/page-components";
+import { useGetUnreadChatCount } from "@/hooks/useChat";
 
 const LeftSidebar = () => {
   const pathname = usePathname();
@@ -44,6 +45,10 @@ const LeftSidebar = () => {
     data: unreadNotificationsCount,
     isLoading: isUnreadNotificationsCountLoading,
   } = useGetUnreadNotificationsCount();
+  const {
+    data: unreadChatCount,
+    isLoading: isUnreadChatCountLoading,
+  } = useGetUnreadChatCount();
 
   const handleLogout = () => {
     logout();
@@ -59,6 +64,28 @@ const LeftSidebar = () => {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  const renderChatBadge = () => {
+    if (isUnreadChatCountLoading) {
+      return (
+        <div className="absolute -top-2 -right-1.5">
+          <Loader2 className="animate-spin" size={12} />
+        </div>
+      );
+    }
+
+    if (unreadChatCount?.count && unreadChatCount.count > 0) {
+      return (
+        <div className="absolute -top-2 -right-1.5 bg-primary text-white rounded-full min-w-[16px] h-4 flex items-center justify-center">
+          <span className="text-[10px] font-bold">
+            {unreadChatCount.count > 99 ? "99+" : unreadChatCount.count}
+          </span>
+        </div>
+      );
+    }
+
+    return null;
+  };
 
   const links = [
     {
@@ -125,8 +152,18 @@ const LeftSidebar = () => {
       href: "/chat",
       label: "Chat",
       icon: {
-        filled: <MdChatBubble className="text-xl" />,
-        outline: <MdChatBubbleOutline className="text-xl" />,
+        filled: (
+          <div className="relative">
+            <MdChatBubble className="text-xl" />
+            {renderChatBadge()}
+          </div>
+        ),
+        outline: (
+          <div className="relative">
+            <MdChatBubbleOutline className="text-xl" />
+            {renderChatBadge()}
+          </div>
+        ),
       },
     },
     {

@@ -25,6 +25,7 @@ export interface ChatListItem {
     createdAt: string;
   } | null;
   updatedAt: string | null;
+  unreadCount: number;
 }
 
 export interface GetChatsResponse {
@@ -45,9 +46,25 @@ export interface SendMessageResponse {
   sentMessage: ChatMessage;
 }
 
+export interface GetUnreadChatCountResponse {
+  message: string;
+  count: number;
+}
+
+export interface MarkMessagesReadResponse {
+  message: string;
+  markedRead: number;
+}
+
 export interface ChatMessageEvent {
   chatId: string;
   senderId: string;
   recipientId: string;
   message: ChatMessage;
+}
+
+export interface ChatReadEvent {
+  chatId: string;
+  readerId: string;
+  participantId: string;
 }

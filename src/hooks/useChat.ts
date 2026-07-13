@@ -2,8 +2,11 @@ import { axiosService } from "@/services";
 import { getChatSocket } from "@/services/socketService";
 import {
   ChatMessageEvent,
+  ChatReadEvent,
   GetChatsResponse,
   GetMessagesResponse,
+  GetUnreadChatCountResponse,
+  MarkMessagesReadResponse,
   SendMessageResponse,
 } from "@/types/Chat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,6 +28,27 @@ export const useGetMessages = (participantId: string) => {
     queryFn: () => axiosService.getMessages(participantId),
     enabled: !!participantId,
     refetchInterval: participantId ? 10_000 : false,
+  });
+};
+
+export const useGetUnreadChatCount = () => {
+  return useQuery<GetUnreadChatCountResponse, AxiosError>({
+    queryKey: ["chat-unread-count"],
+    queryFn: () => axiosService.getUnreadChatCount(),
+    refetchInterval: 15_000,
+  });
+};
+
+export const useMarkMessagesRead = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation<MarkMessagesReadResponse, AxiosError, string>({
+    mutationFn: (participantId) =>
+      axiosService.markMessagesRead(participantId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["chats"] });
+      queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
+    },
   });
 };
 
@@ -99,12 +123,19 @@ export const useChatRealtime = (currentUserId?: string) => {
         }
       );
       queryClient.invalidateQueries({ queryKey: ["chats"] });
+      queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
+    };
+
+    const handleRead = (_event: ChatReadEvent) => {
+      queryClient.invalidateQueries({ queryKey: ["chats"] });
+      queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
     };
 
     socket.on("connect", handleConnect);
     socket.on("disconnect", handleDisconnect);
     socket.on("connect_error", handleDisconnect);
     socket.on("chat:message", handleMessage);
+    socket.on("chat:read", handleRead);
     socket.connect();
 
     return () => {
@@ -112,6 +143,7 @@ export const useChatRealtime = (currentUserId?: string) => {
       socket.off("disconnect", handleDisconnect);
       socket.off("connect_error", handleDisconnect);
       socket.off("chat:message", handleMessage);
+      socket.off("chat:read", handleRead);
       socket.disconnect();
       setIsConnected(false);
     };

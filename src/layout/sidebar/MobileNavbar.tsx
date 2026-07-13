@@ -19,6 +19,7 @@ import {
   RiSearchFill,
   RiSearchLine,
 } from "react-icons/ri";
+import { useGetUnreadChatCount } from "@/hooks/useChat";
 
 /**
  * MobileNavbar component for bottom navigation on mobile devices
@@ -30,6 +31,10 @@ const MobileNavbar = () => {
     data: unreadNotificationsCount,
     isLoading: isUnreadNotificationsCountLoading,
   } = useGetUnreadNotificationsCount();
+  const {
+    data: unreadChatCount,
+    isLoading: isUnreadChatCountLoading,
+  } = useGetUnreadChatCount();
 
   const pathname = usePathname();
 
@@ -73,8 +78,18 @@ const MobileNavbar = () => {
       href: "/chat",
       label: "Chat",
       icon: {
-        filled: <MdChatBubble className="text-2xl" />,
-        outline: <MdChatBubbleOutline className="text-2xl" />,
+        filled: (
+          <div className="relative">
+            <MdChatBubble className="text-2xl" />
+            {renderChatBadge()}
+          </div>
+        ),
+        outline: (
+          <div className="relative">
+            <MdChatBubbleOutline className="text-2xl" />
+            {renderChatBadge()}
+          </div>
+        ),
       },
     },
     {
@@ -111,6 +126,28 @@ const MobileNavbar = () => {
             {unreadNotificationsCount.count > 99
               ? "99+"
               : unreadNotificationsCount.count}
+          </span>
+        </div>
+      );
+    }
+
+    return null;
+  }
+
+  function renderChatBadge() {
+    if (isUnreadChatCountLoading) {
+      return (
+        <div className="absolute -top-2 -right-1.5">
+          <Loader2 className="animate-spin" size={12} />
+        </div>
+      );
+    }
+
+    if (unreadChatCount?.count && unreadChatCount.count > 0) {
+      return (
+        <div className="absolute -top-2 -right-1.5 bg-primary text-white rounded-full min-w-[16px] h-4 flex items-center justify-center">
+          <span className="text-[10px] font-bold">
+            {unreadChatCount.count > 99 ? "99+" : unreadChatCount.count}
           </span>
         </div>
       );

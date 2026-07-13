@@ -4,13 +4,14 @@ import PageHead from "@/components/page-components/Pagehead";
 import VerifiedBadge from "@/components/page-components/VerifiedBadge";
 import { useGetMe } from "@/hooks/useAuth";
 import {
-  useChatRealtime,
   useGetChats,
   useGetMessages,
+  useMarkMessagesRead,
   useSendMessage,
 } from "@/hooks/useChat";
 import MenuButton from "@/layout/MenuButton";
 import { ChatParticipant } from "@/types/Chat";
+import { useChatRealtimeConnection } from "@/provider/chat-realtime-provider";
 import {
   AlertCircle,
   ArrowLeft,
@@ -68,7 +69,7 @@ export default function Chat() {
   const [message, setMessage] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { data: currentUser } = useGetMe();
-  const isRealtimeConnected = useChatRealtime(currentUser?.user._id);
+  const isRealtimeConnected = useChatRealtimeConnection();
   const {
     data: chatsData,
     isLoading: isChatsLoading,
@@ -82,8 +83,12 @@ export default function Chat() {
     refetch: refetchMessages,
   } = useGetMessages(selectedUser?._id ?? "");
   const { mutate: sendMessage, isPending: isSending } = useSendMessage();
+  const { mutate: markMessagesRead } = useMarkMessagesRead();
 
   const chats = chatsData?.chats ?? [];
+  const selectedUnreadCount =
+    chats.find((chat) => chat.participant._id === selectedUser?._id)
+      ?.unreadCount ?? 0;
   const filteredChats = useMemo(() => {
     const query = filter.trim().toLowerCase().replace(/^@/, "");
     if (!query) return chats;
@@ -100,6 +105,17 @@ export default function Chat() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length, selectedUser?._id]);
+
+  useEffect(() => {
+    if (selectedUser && messagesData && selectedUnreadCount > 0) {
+      markMessagesRead(selectedUser._id);
+    }
+  }, [
+    markMessagesRead,
+    messagesData?.chatId,
+    selectedUnreadCount,
+    selectedUser,
+  ]);
 
   const handleSend = (event?: FormEvent) => {
     event?.preventDefault();
@@ -249,10 +265,25 @@ export default function Chat() {
                             </time>
                           )}
                         </div>
-                        <p className="truncate text-xs text-zinc-500">
-                          {chat.lastMessage?.content ||
-                            `@${chat.participant.username}`}
-                        </p>
+                        <div className="flex items-center justify-between gap-2">
+                          <p
+                            className={`truncate text-xs ${
+                              chat.unreadCount > 0
+                                ? "font-medium text-zinc-200"
+                                : "text-zinc-500"
+                            }`}
+                          >
+                            {chat.lastMessage?.content ||
+                              `@${chat.participant.username}`}
+                          </p>
+                          {chat.unreadCount > 0 && (
+                            <span className="flex min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-white">
+                              {chat.unreadCount > 99
+                                ? "99+"
+                                : chat.unreadCount}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </button>
                   );
