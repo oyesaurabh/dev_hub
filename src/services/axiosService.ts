@@ -26,6 +26,7 @@ import {
   GetFollowingResponse,
   GetFollowsYouResponse,
   GetMeResponse,
+  IsAuthResponse,
   SuggestedUsersResponse,
   SearchUsersResponse,
   UpdateUserProfileData,
@@ -81,8 +82,21 @@ class AxiosService {
   getMe(): Promise<GetMeResponse> {
     return handleApiCall(() => this.api.get("/auth/get-me"));
   }
-  isAuth(): Promise<any> {
-    return handleApiCall(() => this.api.get("/auth/is-authorized"));
+  async isAuth(): Promise<IsAuthResponse> {
+    try {
+      const response = await this.api.get<IsAuthResponse>(
+        "/auth/is-authorized"
+      );
+      return response.data;
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        return {
+          message: error.response.data?.message || "Not authorized",
+          status: false,
+        };
+      }
+      throw error;
+    }
   }
   sendOtp(payload: any): Promise<any> {
     return handleApiCall(() => this.api.post("/auth/send-otp", payload));

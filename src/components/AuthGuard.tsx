@@ -16,33 +16,38 @@ const AuthGuard = ({ children }: { children: React.ReactNode }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   useEffect(() => {
+    let isActive = true;
+
     const checkAuth = async () => {
       try {
-        const data = await axiosService.isAuth();
-        const { message, status } = data;
+        const { status } = await axiosService.isAuth();
 
-        if (!status) {
-          throw new Error(message);
+        if (!isActive) return;
+
+        setIsAuthenticated(status);
+
+        if (status && isAuthRoute) {
+          router.replace("/home");
+        } else if (!status && !isAuthRoute) {
+          router.replace("/login");
         }
-
-        setIsAuthenticated(true);
-
-        // If user is authenticated but on auth routes, redirect to home/dashboard
-        if (isAuthRoute) {
-          router.push("/home");
-        }
-      } catch (error) {
+      } catch {
+        if (!isActive) return;
         setIsAuthenticated(false);
-        console.error("Authentication check failed:", error);
         if (!isAuthRoute) {
-          router.push("/login");
+          router.replace("/login");
         }
       } finally {
-        setIsLoading(false);
+        if (isActive) {
+          setIsLoading(false);
+        }
       }
     };
 
     checkAuth();
+    return () => {
+      isActive = false;
+    };
   }, [isAuthRoute, router]);
 
   // Show loading screen while checking authentication

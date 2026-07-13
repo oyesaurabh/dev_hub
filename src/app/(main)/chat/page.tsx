@@ -3,7 +3,12 @@
 import PageHead from "@/components/page-components/Pagehead";
 import VerifiedBadge from "@/components/page-components/VerifiedBadge";
 import { useGetMe } from "@/hooks/useAuth";
-import { useGetChats, useGetMessages, useSendMessage } from "@/hooks/useChat";
+import {
+  useChatRealtime,
+  useGetChats,
+  useGetMessages,
+  useSendMessage,
+} from "@/hooks/useChat";
 import MenuButton from "@/layout/MenuButton";
 import { ChatParticipant } from "@/types/Chat";
 import {
@@ -63,6 +68,7 @@ export default function Chat() {
   const [message, setMessage] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { data: currentUser } = useGetMe();
+  const isRealtimeConnected = useChatRealtime(currentUser?.user._id);
   const {
     data: chatsData,
     isLoading: isChatsLoading,
@@ -141,8 +147,25 @@ export default function Chat() {
                   </p>
                 </div>
               </div>
-              <div className="flex size-9 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-primary">
+              <div
+                title={
+                  isRealtimeConnected
+                    ? "Real-time connected"
+                    : "Reconnecting — fallback refresh is active"
+                }
+                aria-label={
+                  isRealtimeConnected
+                    ? "Real-time connected"
+                    : "Real-time reconnecting"
+                }
+                className="relative flex size-9 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-primary"
+              >
                 <MessageCircle className="size-4" />
+                <span
+                  className={`absolute right-1 top-1 size-2 rounded-full ring-2 ring-zinc-900 ${
+                    isRealtimeConnected ? "bg-emerald-400" : "bg-amber-400"
+                  }`}
+                />
               </div>
             </div>
 

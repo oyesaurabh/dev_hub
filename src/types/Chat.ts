@@ -44,3 +44,10 @@ export interface SendMessageResponse {
   chatId: string;
   sentMessage: ChatMessage;
 }
+
+export interface ChatMessageEvent {
+  chatId: string;
+  senderId: string;
+  recipientId: string;
+  message: ChatMessage;
+}

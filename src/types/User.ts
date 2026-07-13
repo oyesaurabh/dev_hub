@@ -27,6 +27,10 @@ export interface GetMeResponse {
   message: string;
   user: User;
 }
+export interface IsAuthResponse {
+  message: string;
+  status: boolean;
+}
 export interface SuggestedUsersResponse {
   message: string;
   users: User[];
