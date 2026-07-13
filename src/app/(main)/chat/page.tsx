@@ -10,7 +10,7 @@ import {
   useSendMessage,
 } from "@/hooks/useChat";
 import MenuButton from "@/layout/MenuButton";
-import { ChatParticipant } from "@/types/Chat";
+import { ChatMessage, ChatParticipant } from "@/types/Chat";
 import { useChatRealtimeConnection } from "@/provider/chat-realtime-provider";
 import {
   AlertCircle,
@@ -24,9 +24,11 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import {
+  ChangeEvent,
   FormEvent,
   KeyboardEvent,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -68,8 +70,14 @@ export default function Chat() {
   const [filter, setFilter] = useState("");
   const [message, setMessage] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const previousScrollHeightRef = useRef<number | null>(null);
+  const skipNextAutoScrollRef = useRef(false);
+  const typingStopTimeoutRef = useRef<number | null>(null);
+  const isSendingTypingRef = useRef(false);
   const { data: currentUser } = useGetMe();
-  const isRealtimeConnected = useChatRealtimeConnection();
+  const { isConnected, sendTyping, typingUserIds } =
+    useChatRealtimeConnection();
   const {
     data: chatsData,
     isLoading: isChatsLoading,
@@ -81,6 +89,9 @@ export default function Chat() {
     isLoading: isMessagesLoading,
     isError: isMessagesError,
     refetch: refetchMessages,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
   } = useGetMessages(selectedUser?._id ?? "");
   const { mutate: sendMessage, isPending: isSending } = useSendMessage();
   const { mutate: markMessagesRead } = useMarkMessagesRead();
@@ -100,11 +111,48 @@ export default function Chat() {
     );
   }, [chats, filter]);
 
-  const messages = messagesData?.messages ?? [];
+  const messages = useMemo(() => {
+    const messageMap = new Map<string, ChatMessage>();
+
+    for (const page of [...(messagesData?.pages ?? [])].reverse()) {
+      for (const chatMessage of page.messages) {
+        messageMap.set(chatMessage._id, chatMessage);
+      }
+    }
+
+    return Array.from(messageMap.values());
+  }, [messagesData?.pages]);
+  const isSelectedUserTyping = selectedUser
+    ? typingUserIds.has(selectedUser._id)
+    : false;
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, selectedUser?._id]);
+    if (!selectedUser || isMessagesLoading) return;
+
+    if (skipNextAutoScrollRef.current) {
+      skipNextAutoScrollRef.current = false;
+      return;
+    }
+
+    const container = messagesContainerRef.current;
+    if (!container) return;
+
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    if (messages.length <= 30 || distanceFromBottom < 180) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [isMessagesLoading, messages.length, selectedUser]);
+
+  useLayoutEffect(() => {
+    const container = messagesContainerRef.current;
+    const previousHeight = previousScrollHeightRef.current;
+
+    if (!container || previousHeight === null || isFetchingNextPage) return;
+
+    container.scrollTop += container.scrollHeight - previousHeight;
+    previousScrollHeightRef.current = null;
+  }, [isFetchingNextPage, messages.length]);
 
   useEffect(() => {
     if (selectedUser && messagesData && selectedUnreadCount > 0) {
@@ -112,7 +160,7 @@ export default function Chat() {
     }
   }, [
     markMessagesRead,
-    messagesData?.chatId,
+    messagesData?.pages[0]?.chatId,
     selectedUnreadCount,
     selectedUser,
   ]);
@@ -123,11 +171,84 @@ export default function Chat() {
 
     if (!selectedUser || !content || isSending) return;
 
+    if (typingStopTimeoutRef.current) {
+      window.clearTimeout(typingStopTimeoutRef.current);
+      typingStopTimeoutRef.current = null;
+    }
+    if (isSendingTypingRef.current) {
+      sendTyping(selectedUser._id, false);
+      isSendingTypingRef.current = false;
+    }
+
     sendMessage(
       { participantId: selectedUser._id, content },
       { onSuccess: () => setMessage("") }
     );
   };
+
+  const handleMessageChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
+    const value = event.target.value;
+    setMessage(value);
+
+    if (!selectedUser) return;
+    if (typingStopTimeoutRef.current) {
+      window.clearTimeout(typingStopTimeoutRef.current);
+    }
+
+    const isTyping = value.trim().length > 0;
+    if (isTyping && !isSendingTypingRef.current) {
+      sendTyping(selectedUser._id, true);
+      isSendingTypingRef.current = true;
+    } else if (!isTyping && isSendingTypingRef.current) {
+      sendTyping(selectedUser._id, false);
+      isSendingTypingRef.current = false;
+    }
+
+    if (isTyping) {
+      typingStopTimeoutRef.current = window.setTimeout(() => {
+        if (isSendingTypingRef.current) {
+          sendTyping(selectedUser._id, false);
+          isSendingTypingRef.current = false;
+        }
+        typingStopTimeoutRef.current = null;
+      }, 1_500);
+    }
+  };
+
+  const loadEarlierMessages = () => {
+    const container = messagesContainerRef.current;
+    if (
+      !container ||
+      !hasNextPage ||
+      isFetchingNextPage
+    ) {
+      return;
+    }
+
+    previousScrollHeightRef.current = container.scrollHeight;
+    skipNextAutoScrollRef.current = true;
+    fetchNextPage();
+  };
+
+  const handleMessagesScroll = () => {
+    const container = messagesContainerRef.current;
+    if (container && container.scrollTop <= 80) {
+      loadEarlierMessages();
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (typingStopTimeoutRef.current) {
+        window.clearTimeout(typingStopTimeoutRef.current);
+        typingStopTimeoutRef.current = null;
+      }
+      if (selectedUser && isSendingTypingRef.current) {
+        sendTyping(selectedUser._id, false);
+        isSendingTypingRef.current = false;
+      }
+    };
+  }, [selectedUser, sendTyping]);
 
   const handleComposerKeyDown = (
     event: KeyboardEvent<HTMLTextAreaElement>
@@ -165,12 +286,12 @@ export default function Chat() {
               </div>
               <div
                 title={
-                  isRealtimeConnected
+                  isConnected
                     ? "Real-time connected"
                     : "Reconnecting — fallback refresh is active"
                 }
                 aria-label={
-                  isRealtimeConnected
+                  isConnected
                     ? "Real-time connected"
                     : "Real-time reconnecting"
                 }
@@ -179,7 +300,7 @@ export default function Chat() {
                 <MessageCircle className="size-4" />
                 <span
                   className={`absolute right-1 top-1 size-2 rounded-full ring-2 ring-zinc-900 ${
-                    isRealtimeConnected ? "bg-emerald-400" : "bg-amber-400"
+                    isConnected ? "bg-emerald-400" : "bg-amber-400"
                   }`}
                 />
               </div>
@@ -231,6 +352,9 @@ export default function Chat() {
               <div className="divide-y divide-zinc-800/70">
                 {filteredChats.map((chat) => {
                   const isSelected = selectedUser?._id === chat.participant._id;
+                  const isParticipantTyping = typingUserIds.has(
+                    chat.participant._id
+                  );
 
                   return (
                     <button
@@ -273,8 +397,10 @@ export default function Chat() {
                                 : "text-zinc-500"
                             }`}
                           >
-                            {chat.lastMessage?.content ||
-                              `@${chat.participant.username}`}
+                            {isParticipantTyping
+                              ? "Typing…"
+                              : chat.lastMessage?.content ||
+                                `@${chat.participant.username}`}
                           </p>
                           {chat.unreadCount > 0 && (
                             <span className="flex min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-white">
@@ -345,7 +471,11 @@ export default function Chat() {
                 </Link>
               </header>
 
-              <div className="flex-1 overflow-y-auto px-3 py-4 scrollbar-hide sm:px-4">
+              <div
+                ref={messagesContainerRef}
+                onScroll={handleMessagesScroll}
+                className="flex-1 overflow-y-auto px-3 py-4 scrollbar-hide sm:px-4"
+              >
                 {isMessagesLoading ? (
                   <div className="flex h-full items-center justify-center">
                     <Loader2 className="size-5 animate-spin text-primary" />
@@ -363,7 +493,7 @@ export default function Chat() {
                       Try again
                     </button>
                   </div>
-                ) : messages.length === 0 ? (
+                ) : messages.length === 0 && !isSelectedUserTyping ? (
                   <div className="flex h-full flex-col items-center justify-center px-6 text-center">
                     <Image
                       src={selectedUser.profileImg || "/img/pfp/default.webp"}
@@ -381,6 +511,20 @@ export default function Chat() {
                   </div>
                 ) : (
                   <div className="flex min-h-full flex-col justify-end gap-2.5">
+                    {hasNextPage && (
+                      <button
+                        type="button"
+                        onClick={loadEarlierMessages}
+                        disabled={isFetchingNextPage}
+                        className="flex cursor-pointer justify-center py-2 text-xs text-zinc-600 transition hover:text-zinc-400 disabled:cursor-wait"
+                      >
+                        {isFetchingNextPage ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          "Scroll up for earlier messages"
+                        )}
+                      </button>
+                    )}
                     {messages.map((chatMessage) => {
                       const isOwnMessage =
                         chatMessage.sender._id === currentUser?.user._id;
@@ -416,6 +560,22 @@ export default function Chat() {
                         </div>
                       );
                     })}
+                    {isSelectedUserTyping && (
+                      <div className="flex justify-start" aria-live="polite">
+                        <div className="flex items-center gap-1 rounded-2xl rounded-bl-md bg-zinc-800 px-3.5 py-3">
+                          {[0, 1, 2].map((dot) => (
+                            <span
+                              key={dot}
+                              className="size-1.5 animate-bounce rounded-full bg-zinc-400"
+                              style={{ animationDelay: `${dot * 120}ms` }}
+                            />
+                          ))}
+                          <span className="sr-only">
+                            {selectedUser.fullName} is typing
+                          </span>
+                        </div>
+                      </div>
+                    )}
                     <div ref={messagesEndRef} />
                   </div>
                 )}
@@ -428,7 +588,7 @@ export default function Chat() {
                 <div className="flex items-end gap-2 rounded-2xl border border-zinc-700 bg-zinc-900 p-1.5 pl-3 transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
                   <textarea
                     value={message}
-                    onChange={(event) => setMessage(event.target.value)}
+                    onChange={handleMessageChange}
                     onKeyDown={handleComposerKeyDown}
                     maxLength={2000}
                     rows={1}

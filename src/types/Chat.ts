@@ -38,6 +38,10 @@ export interface GetMessagesResponse {
   chatId: string | null;
   participant: ChatParticipant;
   messages: ChatMessage[];
+  pagination: {
+    hasMore: boolean;
+    nextCursor: string | null;
+  };
 }
 
 export interface SendMessageResponse {
@@ -67,4 +71,9 @@ export interface ChatReadEvent {
   chatId: string;
   readerId: string;
   participantId: string;
+}
+
+export interface ChatTypingEvent {
+  senderId: string;
+  isTyping: boolean;
 }

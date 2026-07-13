@@ -215,9 +215,14 @@ class AxiosService {
   getChats(): Promise<GetChatsResponse> {
     return handleApiCall(() => this.api.get("/chat"));
   }
-  getMessages(participantId: string): Promise<GetMessagesResponse> {
+  getMessages(
+    participantId: string,
+    before: string | null = null
+  ): Promise<GetMessagesResponse> {
     return handleApiCall(() =>
-      this.api.get(`/chat/${participantId}/messages`)
+      this.api.get(`/chat/${participantId}/messages`, {
+        params: { before: before || undefined, limit: 30 },
+      })
     );
   }
   sendMessage(
