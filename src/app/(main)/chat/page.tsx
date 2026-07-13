@@ -7,6 +7,7 @@ import {
   useGetChats,
   useGetMessages,
   useMarkMessagesRead,
+  useReactToMessage,
   useSendMessage,
 } from "@/hooks/useChat";
 import MenuButton from "@/layout/MenuButton";
@@ -15,11 +16,15 @@ import { useChatRealtimeConnection } from "@/provider/chat-realtime-provider";
 import {
   AlertCircle,
   ArrowLeft,
+  Bell,
+  BellOff,
   Loader2,
   MessageCircle,
+  Reply,
   Search,
   Send,
   UsersRound,
+  X,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -69,6 +74,7 @@ export default function Chat() {
   );
   const [filter, setFilter] = useState("");
   const [message, setMessage] = useState("");
+  const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const previousScrollHeightRef = useRef<number | null>(null);
@@ -76,8 +82,14 @@ export default function Chat() {
   const typingStopTimeoutRef = useRef<number | null>(null);
   const isSendingTypingRef = useRef(false);
   const { data: currentUser } = useGetMe();
-  const { isConnected, sendTyping, typingUserIds } =
-    useChatRealtimeConnection();
+  const {
+    isConnected,
+    notificationPermission,
+    onlineUserIds,
+    requestNotifications,
+    sendTyping,
+    typingUserIds,
+  } = useChatRealtimeConnection();
   const {
     data: chatsData,
     isLoading: isChatsLoading,
@@ -95,6 +107,7 @@ export default function Chat() {
   } = useGetMessages(selectedUser?._id ?? "");
   const { mutate: sendMessage, isPending: isSending } = useSendMessage();
   const { mutate: markMessagesRead } = useMarkMessagesRead();
+  const { mutate: reactToMessage } = useReactToMessage();
 
   const chats = chatsData?.chats ?? [];
   const selectedUnreadCount =
@@ -124,6 +137,9 @@ export default function Chat() {
   }, [messagesData?.pages]);
   const isSelectedUserTyping = selectedUser
     ? typingUserIds.has(selectedUser._id)
+    : false;
+  const isSelectedUserOnline = selectedUser
+    ? onlineUserIds.has(selectedUser._id)
     : false;
 
   useEffect(() => {
@@ -181,8 +197,17 @@ export default function Chat() {
     }
 
     sendMessage(
-      { participantId: selectedUser._id, content },
-      { onSuccess: () => setMessage("") }
+      {
+        participantId: selectedUser._id,
+        content,
+        replyToId: replyingTo?._id,
+      },
+      {
+        onSuccess: () => {
+          setMessage("");
+          setReplyingTo(null);
+        },
+      }
     );
   };
 
@@ -238,6 +263,8 @@ export default function Chat() {
   };
 
   useEffect(() => {
+    setReplyingTo(null);
+
     return () => {
       if (typingStopTimeoutRef.current) {
         window.clearTimeout(typingStopTimeoutRef.current);
@@ -284,25 +311,50 @@ export default function Chat() {
                   </p>
                 </div>
               </div>
-              <div
-                title={
-                  isConnected
-                    ? "Real-time connected"
-                    : "Reconnecting — fallback refresh is active"
-                }
-                aria-label={
-                  isConnected
-                    ? "Real-time connected"
-                    : "Real-time reconnecting"
-                }
-                className="relative flex size-9 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-primary"
-              >
-                <MessageCircle className="size-4" />
-                <span
-                  className={`absolute right-1 top-1 size-2 rounded-full ring-2 ring-zinc-900 ${
-                    isConnected ? "bg-emerald-400" : "bg-amber-400"
-                  }`}
-                />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => requestNotifications()}
+                  disabled={
+                    notificationPermission === "denied" ||
+                    notificationPermission === "unsupported"
+                  }
+                  title={
+                    notificationPermission === "granted"
+                      ? "Browser notifications enabled"
+                      : notificationPermission === "denied"
+                        ? "Notifications are blocked in browser settings"
+                        : "Enable browser notifications"
+                  }
+                  aria-label="Enable browser notifications"
+                  className="flex size-9 cursor-pointer items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-400 transition hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {notificationPermission === "granted" ? (
+                    <Bell className="size-4 text-emerald-400" />
+                  ) : (
+                    <BellOff className="size-4" />
+                  )}
+                </button>
+                <div
+                  title={
+                    isConnected
+                      ? "Real-time connected"
+                      : "Reconnecting — fallback refresh is active"
+                  }
+                  aria-label={
+                    isConnected
+                      ? "Real-time connected"
+                      : "Real-time reconnecting"
+                  }
+                  className="relative flex size-9 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-primary"
+                >
+                  <MessageCircle className="size-4" />
+                  <span
+                    className={`absolute right-1 top-1 size-2 rounded-full ring-2 ring-zinc-900 ${
+                      isConnected ? "bg-emerald-400" : "bg-amber-400"
+                    }`}
+                  />
+                </div>
               </div>
             </div>
 
@@ -355,6 +407,9 @@ export default function Chat() {
                   const isParticipantTyping = typingUserIds.has(
                     chat.participant._id
                   );
+                  const isParticipantOnline = onlineUserIds.has(
+                    chat.participant._id
+                  );
 
                   return (
                     <button
@@ -365,16 +420,24 @@ export default function Chat() {
                         isSelected ? "bg-zinc-900" : ""
                       }`}
                     >
-                      <Image
-                        src={
-                          chat.participant.profileImg ||
-                          "/img/pfp/default.webp"
-                        }
-                        alt={`${chat.participant.fullName}'s profile picture`}
-                        width={48}
-                        height={48}
-                        className="size-11 shrink-0 rounded-xl bg-white object-cover"
-                      />
+                      <div className="relative shrink-0">
+                        <Image
+                          src={
+                            chat.participant.profileImg ||
+                            "/img/pfp/default.webp"
+                          }
+                          alt={`${chat.participant.fullName}'s profile picture`}
+                          width={48}
+                          height={48}
+                          className="size-11 rounded-xl bg-white object-cover"
+                        />
+                        {isParticipantOnline && (
+                          <span
+                            className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-black bg-emerald-400"
+                            aria-label="Online"
+                          />
+                        )}
+                      </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-1">
@@ -450,13 +513,18 @@ export default function Chat() {
                   href={`/${selectedUser.username}`}
                   className="flex min-w-0 items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  <Image
-                    src={selectedUser.profileImg || "/img/pfp/default.webp"}
-                    alt={`${selectedUser.fullName}'s profile picture`}
-                    width={42}
-                    height={42}
-                    className="size-10 shrink-0 rounded-xl bg-white object-cover"
-                  />
+                  <div className="relative shrink-0">
+                    <Image
+                      src={selectedUser.profileImg || "/img/pfp/default.webp"}
+                      alt={`${selectedUser.fullName}'s profile picture`}
+                      width={42}
+                      height={42}
+                      className="size-10 rounded-xl bg-white object-cover"
+                    />
+                    {isSelectedUserOnline && (
+                      <span className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-black bg-emerald-400" />
+                    )}
+                  </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1">
                       <h2 className="truncate text-sm font-semibold text-zinc-100 hover:underline">
@@ -464,8 +532,16 @@ export default function Chat() {
                       </h2>
                       {selectedUser.isVerified && <VerifiedBadge />}
                     </div>
-                    <p className="truncate text-xs text-zinc-500">
-                      @{selectedUser.username}
+                    <p
+                      className={`truncate text-xs ${
+                        isSelectedUserOnline
+                          ? "text-emerald-400"
+                          : "text-zinc-500"
+                      }`}
+                    >
+                      {isSelectedUserOnline
+                        ? "Online"
+                        : `@${selectedUser.username}`}
                     </p>
                   </div>
                 </Link>
@@ -528,35 +604,157 @@ export default function Chat() {
                     {messages.map((chatMessage) => {
                       const isOwnMessage =
                         chatMessage.sender._id === currentUser?.user._id;
+                      const reactionGroups = (chatMessage.reactions ?? []).reduce<
+                        Record<string, string[]>
+                      >((groups, reaction) => {
+                        groups[reaction.emoji] = [
+                          ...(groups[reaction.emoji] ?? []),
+                          reaction.user,
+                        ];
+                        return groups;
+                      }, {});
 
                       return (
                         <div
                           key={chatMessage._id}
-                          className={`flex ${
+                          className={`group flex flex-col ${
                             isOwnMessage ? "justify-end" : "justify-start"
                           }`}
                         >
                           <div
-                            className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 sm:max-w-[75%] ${
-                              isOwnMessage
-                                ? "rounded-br-md bg-primary text-white"
-                                : "rounded-bl-md bg-zinc-800 text-zinc-100"
+                            className={`flex max-w-[88%] items-end gap-1.5 sm:max-w-[80%] ${
+                              isOwnMessage ? "self-end" : "self-start"
                             }`}
                           >
-                            <p className="whitespace-pre-wrap break-words text-sm leading-5">
-                              {chatMessage.content}
-                            </p>
-                            <time
-                              dateTime={chatMessage.createdAt}
-                              className={`mt-1 block text-right text-[10px] ${
+                            {isOwnMessage && (
+                              <div className="flex items-center gap-0.5 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
+                                <button
+                                  type="button"
+                                  onClick={() => setReplyingTo(chatMessage)}
+                                  aria-label="Reply to message"
+                                  className="flex size-7 cursor-pointer items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-800 hover:text-white"
+                                >
+                                  <Reply className="size-3.5" />
+                                </button>
+                                {["👍", "❤️", "😂"].map((emoji) => (
+                                  <button
+                                    type="button"
+                                    key={emoji}
+                                    onClick={() =>
+                                      selectedUser &&
+                                      reactToMessage({
+                                        participantId: selectedUser._id,
+                                        messageId: chatMessage._id,
+                                        emoji,
+                                      })
+                                    }
+                                    className="flex size-7 cursor-pointer items-center justify-center rounded-lg text-xs hover:bg-zinc-800"
+                                  >
+                                    {emoji}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                            <div
+                              className={`rounded-2xl px-3.5 py-2.5 ${
                                 isOwnMessage
-                                  ? "text-white/65"
-                                  : "text-zinc-500"
+                                  ? "rounded-br-md bg-primary text-white"
+                                  : "rounded-bl-md bg-zinc-800 text-zinc-100"
                               }`}
                             >
-                              {formatTime(chatMessage.createdAt)}
-                            </time>
+                              {chatMessage.replyTo && (
+                                <div
+                                  className={`mb-2 rounded-lg border-l-2 px-2.5 py-1.5 text-xs ${
+                                    isOwnMessage
+                                      ? "border-white/50 bg-black/15 text-white/75"
+                                      : "border-primary bg-black/20 text-zinc-400"
+                                  }`}
+                                >
+                                  <p className="font-semibold">
+                                    {chatMessage.replyTo.sender.fullName}
+                                  </p>
+                                  <p className="line-clamp-2">
+                                    {chatMessage.replyTo.content}
+                                  </p>
+                                </div>
+                              )}
+                              <p className="whitespace-pre-wrap break-words text-sm leading-5">
+                                {chatMessage.content}
+                              </p>
+                              <time
+                                dateTime={chatMessage.createdAt}
+                                className={`mt-1 block text-right text-[10px] ${
+                                  isOwnMessage
+                                    ? "text-white/65"
+                                    : "text-zinc-500"
+                                }`}
+                              >
+                                {formatTime(chatMessage.createdAt)}
+                              </time>
+                            </div>
+                            {!isOwnMessage && (
+                              <div className="flex items-center gap-0.5 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
+                                <button
+                                  type="button"
+                                  onClick={() => setReplyingTo(chatMessage)}
+                                  aria-label="Reply to message"
+                                  className="flex size-7 cursor-pointer items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-800 hover:text-white"
+                                >
+                                  <Reply className="size-3.5" />
+                                </button>
+                                {["👍", "❤️", "😂"].map((emoji) => (
+                                  <button
+                                    type="button"
+                                    key={emoji}
+                                    onClick={() =>
+                                      selectedUser &&
+                                      reactToMessage({
+                                        participantId: selectedUser._id,
+                                        messageId: chatMessage._id,
+                                        emoji,
+                                      })
+                                    }
+                                    className="flex size-7 cursor-pointer items-center justify-center rounded-lg text-xs hover:bg-zinc-800"
+                                  >
+                                    {emoji}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
                           </div>
+                          {Object.keys(reactionGroups).length > 0 && (
+                            <div
+                              className={`mt-1 flex gap-1 ${
+                                isOwnMessage ? "justify-end" : "justify-start"
+                              }`}
+                            >
+                              {Object.entries(reactionGroups).map(
+                                ([emoji, userIds]) => (
+                                  <button
+                                    type="button"
+                                    key={emoji}
+                                    onClick={() =>
+                                      selectedUser &&
+                                      reactToMessage({
+                                        participantId: selectedUser._id,
+                                        messageId: chatMessage._id,
+                                        emoji,
+                                      })
+                                    }
+                                    className={`cursor-pointer rounded-full border px-2 py-0.5 text-xs transition ${
+                                      userIds.includes(
+                                        currentUser?.user._id ?? ""
+                                      )
+                                        ? "border-primary bg-primary/15"
+                                        : "border-zinc-700 bg-zinc-900 hover:bg-zinc-800"
+                                    }`}
+                                  >
+                                    {emoji} {userIds.length}
+                                  </button>
+                                )
+                              )}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -585,6 +783,26 @@ export default function Chat() {
                 onSubmit={handleSend}
                 className="shrink-0 border-t border-zinc-800 bg-black p-3 sm:p-4"
               >
+                {replyingTo && (
+                  <div className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2">
+                    <div className="min-w-0 border-l-2 border-primary pl-2.5">
+                      <p className="text-xs font-semibold text-zinc-300">
+                        Replying to {replyingTo.sender.fullName}
+                      </p>
+                      <p className="truncate text-xs text-zinc-500">
+                        {replyingTo.content}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setReplyingTo(null)}
+                      aria-label="Cancel reply"
+                      className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-800 hover:text-white"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </div>
+                )}
                 <div className="flex items-end gap-2 rounded-2xl border border-zinc-700 bg-zinc-900 p-1.5 pl-3 transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
                   <textarea
                     value={message}

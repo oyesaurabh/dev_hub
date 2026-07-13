@@ -48,6 +48,7 @@ import {
   GetMessagesResponse,
   GetUnreadChatCountResponse,
   MarkMessagesReadResponse,
+  ReactToMessageResponse,
   SendMessageResponse,
 } from "@/types/Chat";
 
@@ -227,10 +228,19 @@ class AxiosService {
   }
   sendMessage(
     participantId: string,
-    content: string
+    content: string,
+    replyToId?: string
   ): Promise<SendMessageResponse> {
     return handleApiCall(() =>
-      this.api.post(`/chat/${participantId}/messages`, { content })
+      this.api.post(`/chat/${participantId}/messages`, { content, replyToId })
+    );
+  }
+  reactToMessage(
+    messageId: string,
+    emoji: string
+  ): Promise<ReactToMessageResponse> {
+    return handleApiCall(() =>
+      this.api.post(`/chat/messages/${messageId}/reactions`, { emoji })
     );
   }
   getUnreadChatCount(): Promise<GetUnreadChatCountResponse> {

@@ -2,12 +2,16 @@ import { axiosService } from "@/services";
 import { getChatSocket } from "@/services/socketService";
 import {
   ChatMessageEvent,
+  ChatPresenceEvent,
+  ChatPresenceSnapshotEvent,
+  ChatReactionEvent,
   ChatReadEvent,
   ChatTypingEvent,
   GetChatsResponse,
   GetMessagesResponse,
   GetUnreadChatCountResponse,
   MarkMessagesReadResponse,
+  ReactToMessageResponse,
   SendMessageResponse,
 } from "@/types/Chat";
 import {
@@ -43,6 +47,24 @@ const appendMessage = (
   };
 
   return { ...current, pages };
+};
+
+const updateMessageReactions = (
+  current: ChatMessagesData | undefined,
+  messageId: string,
+  reactions: ChatReactionEvent["reactions"]
+) => {
+  if (!current) return current;
+
+  return {
+    ...current,
+    pages: current.pages.map((page) => ({
+      ...page,
+      messages: page.messages.map((message) =>
+        message._id === messageId ? { ...message, reactions } : message
+      ),
+    })),
+  };
 };
 
 export const useGetChats = () => {
@@ -98,10 +120,10 @@ export const useSendMessage = () => {
   return useMutation<
     SendMessageResponse,
     AxiosError,
-    { participantId: string; content: string }
+    { participantId: string; content: string; replyToId?: string }
   >({
-    mutationFn: ({ participantId, content }) =>
-      axiosService.sendMessage(participantId, content),
+    mutationFn: ({ participantId, content, replyToId }) =>
+      axiosService.sendMessage(participantId, content, replyToId),
     onSuccess: (data, { participantId }) => {
       queryClient.setQueryData<ChatMessagesData>(
         ["chat-messages", participantId],
@@ -115,10 +137,41 @@ export const useSendMessage = () => {
   });
 };
 
+export const useReactToMessage = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    ReactToMessageResponse,
+    AxiosError,
+    { participantId: string; messageId: string; emoji: string }
+  >({
+    mutationFn: ({ messageId, emoji }) =>
+      axiosService.reactToMessage(messageId, emoji),
+    onSuccess: (data, { participantId }) => {
+      queryClient.setQueryData<ChatMessagesData>(
+        ["chat-messages", participantId],
+        (current) =>
+          updateMessageReactions(current, data.messageId, data.reactions)
+      );
+    },
+    onError: (error) => {
+      toast.error(error.message || "Failed to update reaction.");
+    },
+  });
+};
+
 export const useChatRealtime = (currentUserId?: string) => {
   const queryClient = useQueryClient();
   const [isConnected, setIsConnected] = useState(false);
   const [typingUserIds, setTypingUserIds] = useState<Set<string>>(new Set());
+  const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | "unsupported"
+  >(() =>
+    typeof window !== "undefined" && "Notification" in window
+      ? Notification.permission
+      : "unsupported"
+  );
   const typingTimeouts = useRef(new Map<string, number>());
 
   const sendTyping = useCallback(
@@ -130,6 +183,17 @@ export const useChatRealtime = (currentUserId?: string) => {
     },
     []
   );
+
+  const requestNotifications = useCallback(async () => {
+    if (!("Notification" in window)) {
+      setNotificationPermission("unsupported");
+      return "unsupported" as const;
+    }
+
+    const permission = await Notification.requestPermission();
+    setNotificationPermission(permission);
+    return permission;
+  }, []);
 
   useEffect(() => {
     if (!currentUserId) return;
@@ -150,6 +214,24 @@ export const useChatRealtime = (currentUserId?: string) => {
       );
       queryClient.invalidateQueries({ queryKey: ["chats"] });
       queryClient.invalidateQueries({ queryKey: ["chat-unread-count"] });
+
+      if (
+        event.recipientId === currentUserId &&
+        document.hidden &&
+        "Notification" in window &&
+        Notification.permission === "granted"
+      ) {
+        const notification = new Notification(event.message.sender.fullName, {
+          body: event.message.content,
+          icon: event.message.sender.profileImg,
+          tag: `chat-${event.chatId}`,
+        });
+        notification.onclick = () => {
+          window.focus();
+          window.location.assign("/chat");
+          notification.close();
+        };
+      }
     };
 
     const handleRead = (_event: ChatReadEvent) => {
@@ -183,12 +265,38 @@ export const useChatRealtime = (currentUserId?: string) => {
       }
     };
 
+    const handlePresenceSnapshot = ({
+      onlineUserIds: onlineIds,
+    }: ChatPresenceSnapshotEvent) => {
+      setOnlineUserIds(new Set(onlineIds));
+    };
+
+    const handlePresence = ({ userId, isOnline }: ChatPresenceEvent) => {
+      setOnlineUserIds((current) => {
+        const next = new Set(current);
+        if (isOnline) next.add(userId);
+        else next.delete(userId);
+        return next;
+      });
+    };
+
+    const handleReaction = (event: ChatReactionEvent) => {
+      queryClient.setQueriesData<ChatMessagesData>(
+        { queryKey: ["chat-messages"] },
+        (current) =>
+          updateMessageReactions(current, event.messageId, event.reactions)
+      );
+    };
+
     socket.on("connect", handleConnect);
     socket.on("disconnect", handleDisconnect);
     socket.on("connect_error", handleDisconnect);
     socket.on("chat:message", handleMessage);
     socket.on("chat:read", handleRead);
     socket.on("chat:typing", handleTyping);
+    socket.on("chat:presence-snapshot", handlePresenceSnapshot);
+    socket.on("chat:presence", handlePresence);
+    socket.on("chat:reaction", handleReaction);
     socket.connect();
 
     return () => {
@@ -198,15 +306,26 @@ export const useChatRealtime = (currentUserId?: string) => {
       socket.off("chat:message", handleMessage);
       socket.off("chat:read", handleRead);
       socket.off("chat:typing", handleTyping);
+      socket.off("chat:presence-snapshot", handlePresenceSnapshot);
+      socket.off("chat:presence", handlePresence);
+      socket.off("chat:reaction", handleReaction);
       socket.disconnect();
       for (const timeout of typingTimeouts.current.values()) {
         window.clearTimeout(timeout);
       }
       typingTimeouts.current.clear();
       setTypingUserIds(new Set());
+      setOnlineUserIds(new Set());
       setIsConnected(false);
     };
   }, [currentUserId, queryClient]);
 
-  return { isConnected, sendTyping, typingUserIds };
+  return {
+    isConnected,
+    notificationPermission,
+    onlineUserIds,
+    requestNotifications,
+    sendTyping,
+    typingUserIds,
+  };
 };

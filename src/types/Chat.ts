@@ -11,6 +11,15 @@ export interface ChatMessage {
   sender: ChatParticipant;
   content: string;
   messageType: "text";
+  replyTo: {
+    _id: string;
+    content: string;
+    sender: ChatParticipant;
+  } | null;
+  reactions: Array<{
+    user: string;
+    emoji: string;
+  }>;
   createdAt: string;
   updatedAt: string;
 }
@@ -76,4 +85,25 @@ export interface ChatReadEvent {
 export interface ChatTypingEvent {
   senderId: string;
   isTyping: boolean;
+}
+
+export interface ChatPresenceEvent {
+  userId: string;
+  isOnline: boolean;
+}
+
+export interface ChatPresenceSnapshotEvent {
+  onlineUserIds: string[];
+}
+
+export interface ChatReactionEvent {
+  chatId: string;
+  messageId: string;
+  reactions: ChatMessage["reactions"];
+}
+
+export interface ReactToMessageResponse {
+  message: string;
+  messageId: string;
+  reactions: ChatMessage["reactions"];
 }
